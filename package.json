@@ -1,0 +1,26 @@
+{
+  "name": "hygraphmon",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev --mode enterprise",
+    "build": "astro build --mode enterprise",
+    "preview": "astro preview",
+    "cms:plan": "hygraph plan",
+    "cms:apply": "hygraph apply",
+    "portable": "npm run build && node scripts/preview.js",
+    "test": "node --test",
+    "cms:seed": "node --env-file=.env --env-file=.env.seed scripts/seed.js",
+    "cms:seed:enterprise": "ATLAS_TARGET=enterprise node --env-file=.env.enterprise --env-file=.env.enterprise-seed scripts/seed.js",
+    "dev:hobby": "astro dev --mode hobby",
+    "build:hobby": "astro build --mode hobby",
+    "cms:plan:enterprise": "ATLAS_TARGET=enterprise hygraph plan"
+  },
+  "dependencies": {
+    "astro": "6.3.5"
+  },
+  "devDependencies": {
+    "@hygraph/cli": "0.1.2",
+    "happy-dom": "20.8.9"
+  }
+}

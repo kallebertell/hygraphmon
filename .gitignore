@@ -1,0 +1,18 @@
+# Dependencies and package manager caches
+node_modules/
+.pnpm-store/
+.npm/
+
+# Astro builds, generated types and local PokéAPI cache
+.astro/
+dist/
+
+# Hygraph credentials, local settings and seed checkpoints
+.env*
+!.env.example
+
+# Test reports, logs and local metadata
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store

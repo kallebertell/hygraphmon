@@ -1,0 +1,122 @@
+---
+import { guide } from '../guide.js'
+import FieldQuiz from '../components/FieldQuiz.astro'
+import '../style.css'
+
+export async function getStaticPaths() {
+  const data = await guide({
+    HYGRAPH_ENDPOINT: import.meta.env.HYGRAPH_ENDPOINT,
+    HYGRAPH_READ_TOKEN: import.meta.env.HYGRAPH_READ_TOKEN,
+    HYGRAPH_ENABLED: import.meta.env.HYGRAPH_ENABLED,
+    HYGRAPH_FEDERATED: import.meta.env.HYGRAPH_FEDERATED,
+    ATLAS_SAMPLE_EDITORIAL: import.meta.env.ATLAS_SAMPLE_EDITORIAL,
+  })
+  const groups = {pokedex:data.profiles, journal:data.journal, collections:data.sets, authors:data.authors}
+  const pages = [{kind:'',item:null}]
+  for (const [kind,list] of Object.entries(groups)) {
+    for(const item of [null,...list]) pages.push({kind,item})
+  }
+  return pages.map(({kind,item})=>({
+    params:{path:item?kind+'/'+item.slug:kind||undefined},
+    props:{data,kind,item}
+  }))
+}
+
+const {data,kind,item}=Astro.props
+const {home,profiles,journal,sets,authors,featured,picks,stories}=data
+const links={pokedex:'Pokédex', journal:'Journal',collections:'Collections',authors:'Authors'}
+const title=item?.title||links[kind]||'Field guide'
+const current=kind==='pokedex'?item:kind?null:featured
+const idx=profiles.findIndex(p=>p.slug===current?.slug)
+const adjacent=delta=>profiles[(idx+profiles.length+delta)%profiles.length]
+const num=p=>'#'+String(p.dexNumber).padStart(3,'0')
+const art=p=>'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/'+p.dexNumber+'.png'
+const url=(group,entry)=>'/'+group+'/'+entry.slug+'/'
+const profile=p=>url('pokedex',p)
+const related=rows=>rows.filter(r=>r.entries.some(p=>p.slug===current?.slug))
+const reading=!kind?stories:current?related(journal):kind==='authors'&&item?journal.filter(a=>a.writer?.slug===item.slug):kind==='journal'&&!item?journal:[]
+const groups=!kind?picks:current?related(sets):kind==='collections'&&!item?sets:[]
+const directory=kind==='pokedex'&&!item
+const grid=directory?profiles:item?.entries??[]
+const types=[...new Set(profiles.flatMap(p=>p.types))].sort()
+const fav='M12 21 3 12C-3 5 6-1 12 6 18-1 27 5 21 12Z'
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width"/>
+  <title>{title} — Kanto Atlas</title>
+  <meta name="description" content={item?.intro||'Explore Kanto through Pokémon profiles, field reports and curated collections.'}/>
+</head>
+<body>
+<header>
+ <a class="brand" href="/"><i></i>Kanto Atlas</a>
+ <nav>{Object.entries(links).map(([key,label])=><a href={'/'+key+'/'} aria-current={kind===key?'page':undefined}>{label}</a>)}</nav>
+ <a class="saved" href="/pokedex/?favorites=1" aria-label="View favorites"><svg viewBox="0 0 24 24"><path d={fav}/></svg><span>Saved</span><output>0</output></a>
+</header>
+<main>
+{current && <section class="hero" data-type={current.types[0]}>
+ <div class="visual">
+   <div class="orbit"></div><img src={art(current)} alt={current.title} fetchpriority="high"/>
+   <button class="heart" data-fav={current.slug} aria-pressed="false" aria-label={'Save '+current.title}><svg viewBox="0 0 24 24"><path d={fav}/></svg></button>
+ </div>
+ <div class="copy">
+   <div class="label"><em></em>{kind?'Species profile':'Pokémon of the week'} <span>/</span> {num(current)}</div>
+   <h1>{current.title}</h1>
+   <div class="tags">{current.types.map(t=><span>{t}</span>)}</div>
+   <p>{current.intro}</p>
+   {!kind?<a class="cta" href={profile(current)}>Explore profile <b>↗</b></a>:
+    <div class="measure">Height <strong>{current.height} m</strong> Weight <strong>{current.weight} kg</strong></div>}
+ </div>
+</section>}
+{current && kind && <>
+ <div class="pager"><a href={profile(adjacent(-1))}>← {adjacent(-1).title}</a><a href="/pokedex/">All entries</a><a href={profile(adjacent(1))}>{adjacent(1).title} →</a></div>
+ {current.notes?.text && <article><h2>Field notes</h2><p>{current.notes.text}</p></article>}
+ <section class="block"><h2>Base stats <small>Total {current.stats.reduce((a,b)=>a+b,0)}</small></h2>
+  <div class="stats">{['HP','Attack','Defense','Sp. Atk','Sp. Def','Speed'].map((label,i)=><div>{label}<b>{current.stats[i]}</b><meter min="0" max="255" value={current.stats[i]} aria-label={label}/></div>)}</div>
+ </section>
+ <FieldQuiz questions={current.fieldQuiz} />
+</>}
+{kind && !current && <section class:list={['intro',{reading:kind==='journal'&&item}]}>
+ <a class="label" href={'/'+kind+'/'}>{item?'← '+links[kind]:'Kanto / '+(directory?profiles.length+' species':'Field guide')}</a>
+ <h1>{title}</h1>
+ <p>{item?.intro||item?.bio?.text}</p>
+ {kind==='journal'&&item&&<>
+  <div class="byline">{item.category?.title} {item.writer&&<a href={url('authors',item.writer)}>By {item.writer.title} ↗</a>}</div>
+  {item.cover?.url?<img class="cover" src={item.cover.url} alt=""/>:item.entries[0]&&<div class="plate" data-type={item.entries[0].types[0]}><img src={art(item.entries[0])} alt={item.entries[0].title}/></div>}
+  <article>{item.body?.text}</article>
+  <FieldQuiz questions={item.fieldQuiz} />
+ </>}
+</section>}
+{directory&&<div class="filters">
+ <input type="search" placeholder="Search by name, type or number" aria-label="Search Pokédex"/>
+ <select aria-label="Filter by type"><option value="">All types</option>{types.map(t=><option value={t}>{t}</option>)}</select>
+ <button id="only" aria-pressed="false">Saved only</button>
+ <output id="count">{profiles.length} entries</output>
+</div>}
+{grid.length>0&&<section>
+ {!directory&&<h2>Featured Pokémon</h2>}
+ <div class="grid">{grid.map(p=><div class="card" data-name={p.title+' '+num(p)+' '+p.types.join(' ')} data-type={p.types[0]} data-types={p.types.join(' ')}>
+ <a href={profile(p)}><small>{num(p)}</small><img loading="lazy" src={art(p)} alt=""/><h3>{p.title}</h3><span>{p.types.join(' · ')}</span></a>
+ <button class="heart" data-fav={p.slug} aria-pressed="false" aria-label={'Save '+p.title}><svg viewBox="0 0 24 24"><path d={fav}/></svg></button>
+ </div>)}</div>
+ {directory&&<p id="empty" hidden>No entries match. <button id="reset">Clear filters</button></p>}
+</section>}
+{reading.length>0&&<section class="block">
+ {(!kind||item)&&<h2>{current&&kind?'Related stories':'Field journal'}<a href="/journal/">All stories ↗</a></h2>}
+ <div class="stories">{reading.map(a=><a href={url('journal',a)} class="story">
+ <div class="plate" data-type={a.entries[0]?.types[0]}>
+ {a.cover?.url?<img class="cover" src={a.cover.url} alt=""/>:a.entries[0]&&<img loading="lazy" src={art(a.entries[0])} alt=""/>}
+ </div><div><small>{a.category?.title||'Journal'}</small><h3>{a.title}</h3><span>{a.writer?.title}</span></div></a>)}</div>
+</section>}
+{groups.length>0&&<section class="block">
+ {(!kind||item)&&<h2>Collections<a href="/collections/">View all ↗</a></h2>}
+ {groups.map(c=><a class="row" href={url('collections',c)}><div><h3>{c.title}</h3><span>{c.intro}</span></div>
+ <div class="stack">{c.entries.slice(0,3).map(p=><img loading="lazy" src={art(p)} alt={p.title}/>)}</div>↗</a>)}
+</section>}
+{kind==='authors'&&!item&&authors.map(a=><a class="row" href={url('authors',a)}><div><h3>{a.title}</h3><span>{a.bio?.text}</span></div>↗</a>)}
+</main>
+<footer><a href="/">{home?.title||'Kanto'} / {home?.intro||'Field guide'}</a><span>Unofficial fan project · Data and artwork via <a href="https://pokeapi.co/">PokéAPI</a></span></footer>
+<script src="../controls.js"></script>
+</body>
+</html>
